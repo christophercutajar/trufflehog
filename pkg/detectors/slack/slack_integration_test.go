@@ -24,8 +24,8 @@ func TestSlack_FromChunk(t *testing.T) {
 	if err != nil {
 		t.Fatalf("could not get test secrets from GCP: %s", err)
 	}
-	secret := testSecrets.MustGetField("SLACK")
-	secretInactive := testSecrets.MustGetField("SLACK_INACTIVE")
+	secret := testSecrets.MustGetField(t, "SLACK")
+	secretInactive := testSecrets.MustGetField(t, "SLACK_INACTIVE")
 
 	type args struct {
 		ctx    context.Context
@@ -179,14 +179,14 @@ func TestSlack_FromChunk(t *testing.T) {
 					t.Fatal("no raw secret present")
 				}
 				got[i].Raw = nil
-				got[i].AnalysisInfo = nil
+				got[i].SecretParts = nil
 
 				if (got[i].VerificationError() != nil) != tt.wantVerificationErr {
 					t.Fatalf("wantVerificationError = %v, verification error = %v", tt.wantVerificationErr, got[i].VerificationError())
 				}
 			}
 			ignoreOpts := cmpopts.IgnoreFields(detectors.Result{}, "Raw", "verificationError")
-			if diff := cmp.Diff(got, tt.wantResults, ignoreOpts); diff != "" {
+			if diff := cmp.Diff(got, tt.wantResults, ignoreOpts, cmpopts.IgnoreUnexported(detectors.Result{})); diff != "" {
 				t.Errorf("Slack.FromData() %s diff: (-got +want)\n%s", tt.name, diff)
 			}
 		})

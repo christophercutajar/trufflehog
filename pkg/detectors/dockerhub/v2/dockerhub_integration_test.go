@@ -25,10 +25,10 @@ func TestDockerhub_FromChunk(t *testing.T) {
 	if err != nil {
 		t.Fatalf("could not get test secrets from GCP: %s", err)
 	}
-	username := testSecrets.MustGetField("DOCKERHUB_USERNAME")
-	email := testSecrets.MustGetField("DOCKERHUB_EMAIL")
-	pat := testSecrets.MustGetField("DOCKERHUB_PAT")
-	inactivePat := testSecrets.MustGetField("DOCKERHUB_INACTIVE_PAT")
+	username := testSecrets.MustGetField(t, "DOCKERHUB_USERNAME")
+	email := testSecrets.MustGetField(t, "DOCKERHUB_EMAIL")
+	pat := testSecrets.MustGetField(t, "DOCKERHUB_PAT")
+	inactivePat := testSecrets.MustGetField(t, "DOCKERHUB_INACTIVE_PAT")
 
 	type args struct {
 		ctx    context.Context
@@ -54,7 +54,7 @@ func TestDockerhub_FromChunk(t *testing.T) {
 				{
 					DetectorType: detector_typepb.DetectorType_Dockerhub,
 					Verified:     true,
-					AnalysisInfo: map[string]string{
+					SecretParts: map[string]string{
 						"username": username,
 						"pat":      pat,
 					},
@@ -74,7 +74,7 @@ func TestDockerhub_FromChunk(t *testing.T) {
 				{
 					DetectorType: detector_typepb.DetectorType_Dockerhub,
 					Verified:     true,
-					AnalysisInfo: map[string]string{
+					SecretParts: map[string]string{
 						"username": strings.Split(email, "-")[0],
 						"pat":      pat,
 					},

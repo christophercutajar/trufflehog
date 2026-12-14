@@ -23,9 +23,9 @@ func TestShopify_FromChunk(t *testing.T) {
 	if err != nil {
 		t.Fatalf("could not get test secrets from GCP: %s", err)
 	}
-	secret := testSecrets.MustGetField("SHOPIFY_ADMIN_SECRET")
-	inactiveSecret := testSecrets.MustGetField("SHOPIFY_ADMIN_SECRET_INACTIVE")
-	domain := testSecrets.MustGetField("SHOPIFY_DOMAIN")
+	secret := testSecrets.MustGetField(t, "SHOPIFY_ADMIN_SECRET")
+	inactiveSecret := testSecrets.MustGetField(t, "SHOPIFY_ADMIN_SECRET_INACTIVE")
+	domain := testSecrets.MustGetField(t, "SHOPIFY_DOMAIN")
 
 	type args struct {
 		ctx    context.Context
@@ -102,7 +102,7 @@ func TestShopify_FromChunk(t *testing.T) {
 					t.Fatalf("no raw secret present: \n %+v", got[i])
 				}
 				got[i].Raw = nil
-				got[i].AnalysisInfo = nil
+				got[i].SecretParts = nil
 			}
 			if diff := pretty.Compare(got, tt.want); diff != "" {
 				t.Errorf("Shopify.FromData() %s diff: (-got +want)\n%s", tt.name, diff)

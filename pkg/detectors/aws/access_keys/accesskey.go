@@ -154,7 +154,7 @@ func (s scanner) FromData(ctx context.Context, verify bool, data []byte) (result
 				ExtraData: map[string]string{
 					"resource_type": aws.ResourceTypes[idMatch[:4]],
 				},
-				AnalysisInfo: map[string]string{
+				SecretParts: map[string]string{
 					"access_key_id":     idMatch,
 					"secret_access_key": secretMatch,
 				},
@@ -305,8 +305,8 @@ func (s scanner) verifyMatch(ctx context.Context, resIDMatch, resSecretMatch str
 	return true, extraData, nil
 }
 
-func (s scanner) CleanResults(results []detectors.Result) []detectors.Result {
-	return aws.CleanResults(results)
+func (s scanner) CleanResults(results []detectors.Result, verificationEnabled bool) []detectors.Result {
+	return aws.CleanResults(results, verificationEnabled)
 }
 
 func (s scanner) Type() detector_typepb.DetectorType {

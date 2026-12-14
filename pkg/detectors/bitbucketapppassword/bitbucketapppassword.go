@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	regexp "github.com/wasilibs/go-re2"
 	"io"
 	"net/http"
-	"regexp"
 
 	"github.com/trufflesecurity/trufflehog/v3/pkg/common"
 	"github.com/trufflesecurity/trufflehog/v3/pkg/detectors"
@@ -82,6 +82,10 @@ func (s Scanner) FromData(ctx context.Context, verify bool, data []byte) ([]dete
 		result := detectors.Result{
 			DetectorType: detector_typepb.DetectorType_BitbucketAppPassword,
 			Raw:          fmt.Appendf(nil, "%s:%s", username, password),
+			SecretParts: map[string]string{
+				"username": username,
+				"password": password,
+			},
 		}
 		if verify {
 			client := s.client

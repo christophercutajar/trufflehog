@@ -24,8 +24,8 @@ func TestFlyio_FromChunk(t *testing.T) {
 	if err != nil {
 		t.Fatalf("could not get test secrets from GCP: %s", err)
 	}
-	secret := testSecrets.MustGetField("FLYIO")
-	inactiveSecret := testSecrets.MustGetField("FLYIO_INACTIVE")
+	secret := testSecrets.MustGetField(t, "FLYIO")
+	inactiveSecret := testSecrets.MustGetField(t, "FLYIO_INACTIVE")
 
 	type args struct {
 		ctx    context.Context
@@ -138,7 +138,7 @@ func TestFlyio_FromChunk(t *testing.T) {
 					t.Fatalf("wantVerificationError = %v, verification error = %v", tt.wantVerificationErr, got[i].VerificationError())
 				}
 			}
-			ignoreOpts := cmpopts.IgnoreFields(detectors.Result{}, "Raw", "verificationError", "AnalysisInfo")
+			ignoreOpts := cmpopts.IgnoreFields(detectors.Result{}, "Raw", "verificationError", "SecretParts")
 			ignoreUnexported := cmpopts.IgnoreUnexported(detectors.Result{})
 			if diff := cmp.Diff(got, tt.want, ignoreOpts, ignoreUnexported); diff != "" {
 				t.Errorf("Flyio.FromData() %s diff: (-got +want)\n%s", tt.name, diff)

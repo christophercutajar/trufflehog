@@ -23,8 +23,8 @@ func TestSquare_FromChunk(t *testing.T) {
 	if err != nil {
 		t.Fatalf("could not get test secrets from GCP: %s", err)
 	}
-	secret := testSecrets.MustGetField("SQUARE_SECRET")
-	secretInactive := testSecrets.MustGetField("SQUARE_INACTIVE")
+	secret := testSecrets.MustGetField(t, "SQUARE_SECRET")
+	secretInactive := testSecrets.MustGetField(t, "SQUARE_INACTIVE")
 
 	type args struct {
 		ctx    context.Context
@@ -95,7 +95,7 @@ func TestSquare_FromChunk(t *testing.T) {
 					t.Fatal("no raw secret present")
 				}
 				got[i].Raw = nil
-				got[i].AnalysisInfo = nil
+				got[i].SecretParts = nil
 			}
 			if diff := pretty.Compare(got, tt.want); diff != "" {
 				t.Errorf("Square.FromData() %s diff: (-got +want)\n%s", tt.name, diff)

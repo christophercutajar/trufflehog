@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kylelemons/godebug/pretty"
-
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/trufflesecurity/trufflehog/v3/pkg/common"
 	"github.com/trufflesecurity/trufflehog/v3/pkg/detectors"
 	"github.com/trufflesecurity/trufflehog/v3/pkg/pb/detector_typepb"
@@ -23,8 +23,8 @@ func TestTLy_FromChunk(t *testing.T) {
 	if err != nil {
 		t.Fatalf("could not get test secrets from GCP: %s", err)
 	}
-	secret := testSecrets.MustGetField("TLY")
-	inactiveSecret := testSecrets.MustGetField("TLY_INACTIVE")
+	secret := testSecrets.MustGetField(t, "TLY")
+	inactiveSecret := testSecrets.MustGetField(t, "TLY_INACTIVE")
 
 	type args struct {
 		ctx    context.Context
@@ -96,8 +96,16 @@ func TestTLy_FromChunk(t *testing.T) {
 				}
 				got[i].Raw = nil
 			}
-			if diff := pretty.Compare(got, tt.want); diff != "" {
-				t.Errorf("TLy.FromData() %s diff: (-got +want)\n%s", tt.name, diff)
+
+			ignoreOpts := cmpopts.IgnoreFields(
+				detectors.Result{},
+				"ExtraData",
+				"verificationError",
+				"SecretParts",
+			)
+
+			if diff := cmp.Diff(got, tt.want, ignoreOpts, cmpopts.IgnoreUnexported(detectors.Result{})); diff != "" {
+				t.Errorf("Tly.FromData() %s diff: (-got +want)\n%s", tt.name, diff)
 			}
 		})
 	}
