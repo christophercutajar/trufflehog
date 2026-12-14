@@ -52,6 +52,7 @@ func TestElasticCloud_FromChunk(t *testing.T) {
 				{
 					DetectorType: detector_typepb.DetectorType_ElasticCloud,
 					Raw:          []byte(secret),
+					SecretParts:  map[string]string{"key": secret},
 					Verified:     true,
 				},
 			},
@@ -70,6 +71,7 @@ func TestElasticCloud_FromChunk(t *testing.T) {
 				{
 					DetectorType: detector_typepb.DetectorType_ElasticCloud,
 					Raw:          []byte(inactiveSecret),
+					SecretParts:  map[string]string{"key": inactiveSecret},
 					Verified:     false,
 				},
 			},
@@ -100,6 +102,7 @@ func TestElasticCloud_FromChunk(t *testing.T) {
 				{
 					DetectorType: detector_typepb.DetectorType_ElasticCloud,
 					Raw:          []byte(secret),
+					SecretParts:  map[string]string{"key": secret},
 					Verified:     false,
 				},
 			},
@@ -118,6 +121,7 @@ func TestElasticCloud_FromChunk(t *testing.T) {
 				{
 					DetectorType: detector_typepb.DetectorType_ElasticCloud,
 					Raw:          []byte(secret),
+					SecretParts:  map[string]string{"key": secret},
 					Verified:     false,
 				},
 			},
@@ -141,7 +145,9 @@ func TestElasticCloud_FromChunk(t *testing.T) {
 				}
 			}
 			ignoreOpts := cmpopts.IgnoreUnexported(detectors.Result{})
-			if diff := cmp.Diff(got, tt.want, ignoreOpts); diff != "" {
+			// ExtraData carries the key expiration, which differs between test keys.
+			ignoreExtraData := cmpopts.IgnoreFields(detectors.Result{}, "ExtraData")
+			if diff := cmp.Diff(got, tt.want, ignoreOpts, ignoreExtraData); diff != "" {
 				t.Errorf("ElasticCloud.FromData() %s diff: (-got +want)\n%s", tt.name, diff)
 			}
 		})

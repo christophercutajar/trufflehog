@@ -2,6 +2,7 @@ package elasticcloud
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -19,6 +20,14 @@ type Scanner struct {
 
 // Ensure the Scanner satisfies the interface at compile time.
 var _ detectors.Detector = (*Scanner)(nil)
+
+const (
+	verifyURL = "https://api.elastic-cloud.com/api/v1/deployments"
+
+	errCodeUnauthenticated   = "root.unauthenticated"
+	errCodePermissionDenied  = "root.permission_denied"
+	expirationResponseHeader = "X-Elastic-Api-Key-Expiration"
+)
 
 var (
 	defaultClient = common.SaneHttpClient()
@@ -44,6 +53,7 @@ func (s Scanner) FromData(ctx context.Context, verify bool, data []byte) (result
 		s1 := detectors.Result{
 			DetectorType: detector_typepb.DetectorType_ElasticCloud,
 			Raw:          []byte(match),
+			SecretParts:  map[string]string{"key": match},
 		}
 
 		if verify {
@@ -64,12 +74,37 @@ func (s Scanner) FromData(ctx context.Context, verify bool, data []byte) (result
 	return
 }
 
+type apiErrors struct {
+	Errors []struct {
+		Code string `json:"code"`
+	} `json:"errors"`
+}
+
+func (e apiErrors) hasCode(code string) bool {
+	for _, apiErr := range e.Errors {
+		if apiErr.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
+// verifyMatch calls the read-only "List Deployments" endpoint of the Elastic
+// Cloud API. Authentication is checked before authorization, so:
+//   - 200: the key is valid and may list deployments.
+//   - root.permission_denied: the key is valid but lacks permission for this
+//     resource (for example it is limited to project-level access), so it is
+//     still a live credential.
+//   - root.unauthenticated: the key is invalid, revoked or expired.
+//
+// Anything else is treated as indeterminate.
 func verifyMatch(ctx context.Context, client *http.Client, token string) (bool, map[string]string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.elastic-cloud.com/api/v1/account", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, verifyURL, nil)
 	if err != nil {
 		return false, nil, err
 	}
 	req.Header.Set("Authorization", "ApiKey "+token)
+	req.Header.Set("Accept", "application/json")
 
 	res, err := client.Do(req)
 	if err != nil {
@@ -80,13 +115,30 @@ func verifyMatch(ctx context.Context, client *http.Client, token string) (bool, 
 		_ = res.Body.Close()
 	}()
 
-	switch res.StatusCode {
-	case http.StatusOK:
+	if res.StatusCode == http.StatusOK {
+		var extraData map[string]string
+		if expiration := res.Header.Get(expirationResponseHeader); expiration != "" {
+			extraData = map[string]string{"expiration": expiration}
+		}
+		return true, extraData, nil
+	}
+
+	if res.StatusCode != http.StatusUnauthorized && res.StatusCode != http.StatusForbidden {
+		return false, nil, fmt.Errorf("unexpected HTTP response status %d", res.StatusCode)
+	}
+
+	var body apiErrors
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&body); err != nil {
+		return false, nil, fmt.Errorf("decoding %d response: %w", res.StatusCode, err)
+	}
+
+	switch {
+	case body.hasCode(errCodePermissionDenied):
 		return true, nil, nil
-	case http.StatusUnauthorized, http.StatusForbidden:
+	case body.hasCode(errCodeUnauthenticated):
 		return false, nil, nil
 	default:
-		return false, nil, fmt.Errorf("unexpected HTTP response status %d", res.StatusCode)
+		return false, nil, fmt.Errorf("unexpected %d error response", res.StatusCode)
 	}
 }
 
