@@ -1,11 +1,16 @@
 package elasticcloud
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"net/http"
+	"strings"
 
 	regexp "github.com/wasilibs/go-re2"
 
@@ -22,6 +27,13 @@ type Scanner struct {
 var _ detectors.Detector = (*Scanner)(nil)
 
 const (
+	keyPrefix = "essu_"
+
+	// trailerLength is the number of bytes appended to the inner payload before
+	// the whole value is base64-encoded: 4 reserved bytes followed by a
+	// big-endian CRC-32 (IEEE) of the inner payload.
+	trailerLength = 8
+
 	verifyURL = "https://api.elastic-cloud.com/api/v1/deployments"
 
 	errCodeUnauthenticated   = "root.unauthenticated"
@@ -46,6 +58,9 @@ func (s Scanner) FromData(ctx context.Context, verify bool, data []byte) (result
 
 	uniqueMatches := make(map[string]struct{})
 	for _, match := range keyPat.FindAllStringSubmatch(dataStr, -1) {
+		if !validKey(match[1]) {
+			continue
+		}
 		uniqueMatches[match[1]] = struct{}{}
 	}
 
@@ -72,6 +87,37 @@ func (s Scanner) FromData(ctx context.Context, verify bool, data []byte) (result
 	}
 
 	return
+}
+
+// validKey reports whether key has the structure of an Elastic Cloud API key:
+//
+//	essu_ + base64( base64("<id>:<secret>") + 4 reserved bytes + CRC-32(base64("<id>:<secret>")) )
+//
+// The CRC-32 uses the IEEE polynomial, big-endian, over the inner base64 text.
+// Checking it rejects random strings that merely look like a key.
+func validKey(key string) bool {
+	payload, ok := strings.CutPrefix(key, keyPrefix)
+	if !ok {
+		return false
+	}
+
+	raw, err := base64.StdEncoding.DecodeString(payload)
+	if err != nil || len(raw) <= trailerLength {
+		return false
+	}
+
+	inner, trailer := raw[:len(raw)-trailerLength], raw[len(raw)-trailerLength:]
+	if crc32.ChecksumIEEE(inner) != binary.BigEndian.Uint32(trailer[4:]) {
+		return false
+	}
+
+	// The inner payload is itself base64 of "<id>:<secret>".
+	idAndSecret, err := base64.StdEncoding.DecodeString(string(inner))
+	if err != nil {
+		return false
+	}
+	id, secret, found := bytes.Cut(idAndSecret, []byte(":"))
+	return found && len(id) > 0 && len(secret) > 0
 }
 
 type apiErrors struct {

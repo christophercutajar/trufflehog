@@ -2,9 +2,13 @@ package elasticcloud
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/binary"
+	"hash/crc32"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +17,25 @@ import (
 
 	"github.com/trufflesecurity/trufflehog/v3/pkg/detectors"
 	"github.com/trufflesecurity/trufflehog/v3/pkg/engine/ahocorasick"
+)
+
+// buildKey assembles a key with the structure and checksum of an Elastic Cloud
+// API key from a made-up id and secret. The fixtures are built at runtime so
+// the source holds no key-shaped literals that secret scanners would flag.
+func buildKey(id, secret string) string {
+	inner := base64.StdEncoding.EncodeToString([]byte(id + ":" + secret))
+	trailer := make([]byte, trailerLength)
+	binary.BigEndian.PutUint32(trailer[4:], crc32.ChecksumIEEE([]byte(inner)))
+	return keyPrefix + base64.StdEncoding.EncodeToString(append([]byte(inner), trailer...))
+}
+
+var (
+	validKeyA = buildKey("FakeTestIdAAAAAAAAAA", "FakeTestSecretAAAAAAAA")
+	validKeyB = buildKey("FakeTestIdBBBBBBBBBB", "FakeTestSecretBBBBBBBB")
+
+	// validKeyA with one character changed: still well-formed base64 of the
+	// right length, but the checksum no longer matches.
+	badChecksumKey = validKeyA[:30] + "B" + validKeyA[31:]
 )
 
 func TestElasticCloud_Pattern(t *testing.T) {
@@ -27,24 +50,34 @@ func TestElasticCloud_Pattern(t *testing.T) {
 			name: "valid pattern",
 			input: `
 				[INFO] Sending request to the Elastic Cloud API
-				[DEBUG] Using Key=essu_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+				[DEBUG] Using Key=` + validKeyA + `
 				[INFO] Response received: 200 OK
 			`,
-			want: []string{"essu_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
+			want: []string{validKeyA},
 		},
 		{
 			name: "finds all matches",
 			input: `
 				[INFO] Sending request to the Elastic Cloud API
-				[DEBUG] Using Key=essu_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+				[DEBUG] Using Key=` + validKeyA + `
 				[ERROR] Response received 401 Unauthorized
-				[DEBUG] Using Elastic Cloud Key=essu_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+				[DEBUG] Using Elastic Cloud Key=` + validKeyB + `
 				[INFO] Response received: 200 OK
 			`,
 			want: []string{
-				"essu_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-				"essu_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+				validKeyA,
+				validKeyB,
 			},
+		},
+		{
+			name:  "invalid pattern - checksum mismatch",
+			input: "EC_API_KEY=" + badChecksumKey,
+			want:  []string{},
+		},
+		{
+			name:  "invalid pattern - right length and alphabet but no valid structure",
+			input: "EC_API_KEY=essu_" + strings.Repeat("A", 92),
+			want:  []string{},
 		},
 		{
 			name: "invalid pattern",
@@ -59,7 +92,7 @@ func TestElasticCloud_Pattern(t *testing.T) {
 			name: "does not match truncated prefix of overlong token",
 			input: `
 				[INFO] Sending request to the Elastic Cloud API
-				[DEBUG] Using Key=essu_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBBBBBBB
+				[DEBUG] Using Key=` + validKeyA + `ABBBBBBBB
 				[ERROR] Response received: 401 Unauthorized
 			`,
 			want: []string{},
@@ -98,7 +131,6 @@ func TestElasticCloud_Pattern(t *testing.T) {
 
 const (
 	// A key-shaped string that satisfies the pattern; it is not a real credential.
-	testKey = "essu_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 	unauthenticatedBody  = `{"errors":[{"code":"root.unauthenticated","message":"The supplied authentication is invalid"}]}`
 	permissionDeniedBody = `{"errors":[{"code":"root.permission_denied","message":"To access the resource [r:/deployments], the user must have the required authorization."}]}`
@@ -168,10 +200,10 @@ func TestVerifyMatch(t *testing.T) {
 				_, _ = w.Write([]byte(test.body))
 			})
 
-			verified, extra, err := verifyMatch(context.Background(), client, testKey)
+			verified, extra, err := verifyMatch(context.Background(), client, validKeyA)
 
 			require.Equal(t, http.MethodGet, gotMethod, "verification must be a read-only request")
-			require.Equal(t, "ApiKey "+testKey, gotAuth)
+			require.Equal(t, "ApiKey "+validKeyA, gotAuth)
 			require.Equal(t, test.wantVerified, verified)
 			require.Equal(t, test.wantExtra, extra)
 			if test.wantErr {
@@ -191,7 +223,7 @@ func TestVerifyMatch_Timeout(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 
-	verified, _, err := verifyMatch(ctx, client, testKey)
+	verified, _, err := verifyMatch(ctx, client, validKeyA)
 	require.False(t, verified)
 	require.Error(t, err, "a timeout is an indeterminate result")
 }
@@ -217,7 +249,7 @@ func TestFromData_Verification(t *testing.T) {
 				_, _ = w.Write([]byte(test.body))
 			})
 
-			results, err := Scanner{client: client}.FromData(context.Background(), true, []byte("EC_API_KEY="+testKey))
+			results, err := Scanner{client: client}.FromData(context.Background(), true, []byte("EC_API_KEY="+validKeyA))
 			require.NoError(t, err)
 			require.Len(t, results, 1)
 			require.Equal(t, test.wantVerified, results[0].Verified)
@@ -233,9 +265,21 @@ func TestFromData_NoVerificationMakesNoRequests(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	results, err := Scanner{client: client}.FromData(context.Background(), false, []byte(testKey))
+	results, err := Scanner{client: client}.FromData(context.Background(), false, []byte(validKeyA))
 	require.NoError(t, err)
 	require.Len(t, results, 1)
 	require.False(t, results[0].Verified)
 	require.Zero(t, requests)
+}
+
+func TestValidKey(t *testing.T) {
+	require.True(t, validKey(validKeyA))
+	require.True(t, validKey(validKeyB))
+	require.False(t, validKey(""))
+	require.False(t, validKey(keyPrefix))
+	require.False(t, validKey(badChecksumKey))
+	require.False(t, validKey("essa_"+strings.TrimPrefix(validKeyA, keyPrefix)), "wrong prefix")
+	require.False(t, validKey("essu_!!!notbase64!!!"))
+	// Valid base64, but too short to hold a payload and a trailer.
+	require.False(t, validKey("essu_AAAAAAAAAAAA"))
 }
