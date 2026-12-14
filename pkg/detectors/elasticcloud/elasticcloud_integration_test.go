@@ -1,7 +1,7 @@
 //go:build detectors
 // +build detectors
 
-package elastic
+package elasticcloud
 
 import (
 	"context"
@@ -17,15 +17,15 @@ import (
 	"github.com/trufflesecurity/trufflehog/v3/pkg/pb/detector_typepb"
 )
 
-func TestElastic_FromChunk(t *testing.T) {
+func TestElasticCloud_FromChunk(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*5)
 	defer cancel()
-	testSecrets, err := common.GetSecret(ctx, "trufflehog-testing", "detectors5")
+	testSecrets, err := common.GetSecret(ctx, "trufflehog-testing", "detectors6")
 	if err != nil {
 		t.Fatalf("could not get test secrets from GCP: %s", err)
 	}
-	secret := testSecrets.MustGetField("ELASTIC")
-	inactiveSecret := testSecrets.MustGetField("ELASTIC_INACTIVE")
+	secret := testSecrets.MustGetField(t, "ELASTICCLOUD")
+	inactiveSecret := testSecrets.MustGetField(t, "ELASTICCLOUD_INACTIVE")
 
 	type args struct {
 		ctx    context.Context
@@ -45,12 +45,13 @@ func TestElastic_FromChunk(t *testing.T) {
 			s:    Scanner{},
 			args: args{
 				ctx:    context.Background(),
-				data:   []byte(fmt.Sprintf("You can find a elastic secret %s within", secret)),
+				data:   []byte(fmt.Sprintf("You can find an Elastic Cloud API key %s within", secret)),
 				verify: true,
 			},
 			want: []detectors.Result{
 				{
-					DetectorType: detector_typepb.DetectorType_Elastic,
+					DetectorType: detector_typepb.DetectorType_ElasticCloud,
+					Raw:          []byte(secret),
 					Verified:     true,
 				},
 			},
@@ -62,12 +63,13 @@ func TestElastic_FromChunk(t *testing.T) {
 			s:    Scanner{},
 			args: args{
 				ctx:    context.Background(),
-				data:   []byte(fmt.Sprintf("You can find a elastic secret %s within but not valid", inactiveSecret)), // the secret would satisfy the regex but not pass validation
+				data:   []byte(fmt.Sprintf("You can find an Elastic Cloud API key %s within but not valid", inactiveSecret)), // the secret would satisfy the regex but not pass validation
 				verify: true,
 			},
 			want: []detectors.Result{
 				{
-					DetectorType: detector_typepb.DetectorType_Elastic,
+					DetectorType: detector_typepb.DetectorType_ElasticCloud,
+					Raw:          []byte(inactiveSecret),
 					Verified:     false,
 				},
 			},
@@ -91,12 +93,13 @@ func TestElastic_FromChunk(t *testing.T) {
 			s:    Scanner{client: common.SaneHttpClientTimeOut(1 * time.Microsecond)},
 			args: args{
 				ctx:    context.Background(),
-				data:   []byte(fmt.Sprintf("You can find a elastic secret %s within", secret)),
+				data:   []byte(fmt.Sprintf("You can find an Elastic Cloud API key %s within", secret)),
 				verify: true,
 			},
 			want: []detectors.Result{
 				{
-					DetectorType: detector_typepb.DetectorType_Elastic,
+					DetectorType: detector_typepb.DetectorType_ElasticCloud,
+					Raw:          []byte(secret),
 					Verified:     false,
 				},
 			},
@@ -108,12 +111,13 @@ func TestElastic_FromChunk(t *testing.T) {
 			s:    Scanner{client: common.ConstantResponseHttpClient(404, "")},
 			args: args{
 				ctx:    context.Background(),
-				data:   []byte(fmt.Sprintf("You can find a elastic secret %s within", secret)),
+				data:   []byte(fmt.Sprintf("You can find an Elastic Cloud API key %s within", secret)),
 				verify: true,
 			},
 			want: []detectors.Result{
 				{
-					DetectorType: detector_typepb.DetectorType_Elastic,
+					DetectorType: detector_typepb.DetectorType_ElasticCloud,
+					Raw:          []byte(secret),
 					Verified:     false,
 				},
 			},
@@ -125,7 +129,7 @@ func TestElastic_FromChunk(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := tt.s.FromData(tt.args.ctx, tt.args.verify, tt.args.data)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("Elastic.FromData() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("ElasticCloud.FromData() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
 			for i := range got {
@@ -136,9 +140,9 @@ func TestElastic_FromChunk(t *testing.T) {
 					t.Fatalf("wantVerificationError = %v, verification error = %v", tt.wantVerificationErr, got[i].VerificationError())
 				}
 			}
-			ignoreOpts := cmpopts.IgnoreFields(detectors.Result{}, "Raw", "verificationError")
+			ignoreOpts := cmpopts.IgnoreUnexported(detectors.Result{})
 			if diff := cmp.Diff(got, tt.want, ignoreOpts); diff != "" {
-				t.Errorf("Elastic.FromData() %s diff: (-got +want)\n%s", tt.name, diff)
+				t.Errorf("ElasticCloud.FromData() %s diff: (-got +want)\n%s", tt.name, diff)
 			}
 		})
 	}

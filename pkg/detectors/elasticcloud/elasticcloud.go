@@ -1,4 +1,4 @@
-package elastic
+package elasticcloud
 
 import (
 	"context"
@@ -31,7 +31,7 @@ func (s Scanner) Keywords() []string {
 	return []string{"essu_"}
 }
 
-// FromData will find and optionally verify Elastic secrets in a given set of bytes.
+// FromData will find and optionally verify Elastic Cloud API keys in a given set of bytes.
 func (s Scanner) FromData(ctx context.Context, verify bool, data []byte) (results []detectors.Result, err error) {
 	dataStr := string(data)
 
@@ -42,7 +42,7 @@ func (s Scanner) FromData(ctx context.Context, verify bool, data []byte) (result
 
 	for match := range uniqueMatches {
 		s1 := detectors.Result{
-			DetectorType: detector_typepb.DetectorType_Elastic,
+			DetectorType: detector_typepb.DetectorType_ElasticCloud,
 			Raw:          []byte(match),
 		}
 
@@ -91,7 +91,7 @@ func verifyMatch(ctx context.Context, client *http.Client, token string) (bool, 
 }
 
 func (s Scanner) Type() detector_typepb.DetectorType {
-	return detector_typepb.DetectorType_Elastic
+	return detector_typepb.DetectorType_ElasticCloud
 }
 
 func (s Scanner) Description() string {

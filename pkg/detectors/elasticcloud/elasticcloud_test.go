@@ -1,4 +1,4 @@
-package elastic
+package elasticcloud
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 	"github.com/trufflesecurity/trufflehog/v3/pkg/engine/ahocorasick"
 )
 
-func TestElastic_Pattern(t *testing.T) {
+func TestElasticCloud_Pattern(t *testing.T) {
 	d := Scanner{}
 	ahoCorasickCore := ahocorasick.NewAhoCorasickCore([]detectors.Detector{d})
 	tests := []struct {
@@ -22,7 +22,7 @@ func TestElastic_Pattern(t *testing.T) {
 		{
 			name: "valid pattern",
 			input: `
-				[INFO] Sending request to the elastic API
+				[INFO] Sending request to the Elastic Cloud API
 				[DEBUG] Using Key=essu_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 				[INFO] Response received: 200 OK
 			`,
@@ -31,10 +31,10 @@ func TestElastic_Pattern(t *testing.T) {
 		{
 			name: "finds all matches",
 			input: `
-				[INFO] Sending request to the elastic API
+				[INFO] Sending request to the Elastic Cloud API
 				[DEBUG] Using Key=essu_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 				[ERROR] Response received 401 Unauthorized
-				[DEBUG] Using elastic Key=essu_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+				[DEBUG] Using Elastic Cloud Key=essu_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
 				[INFO] Response received: 200 OK
 			`,
 			want: []string{
@@ -45,7 +45,7 @@ func TestElastic_Pattern(t *testing.T) {
 		{
 			name: "invalid pattern",
 			input: `
-				[INFO] Sending request to the elastic API
+				[INFO] Sending request to the Elastic Cloud API
 				[DEBUG] Using Key=essu_a2Cy8xCLyvrAf7lZKfhQhyCr4RAID9
 				[ERROR] Response received: 401 Unauthorized
 			`,
@@ -54,7 +54,7 @@ func TestElastic_Pattern(t *testing.T) {
 		{
 			name: "does not match truncated prefix of overlong token",
 			input: `
-				[INFO] Sending request to the elastic API
+				[INFO] Sending request to the Elastic Cloud API
 				[DEBUG] Using Key=essu_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBBBBBBB
 				[ERROR] Response received: 401 Unauthorized
 			`,
@@ -65,18 +65,12 @@ func TestElastic_Pattern(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			matchedDetectors := ahoCorasickCore.FindDetectorMatches([]byte(test.input))
-			if len(matchedDetectors) == 0 {
-				t.Errorf("test %q failed: expected keywords %v to be found in the input", test.name, d.Keywords())
-				return
-			}
+			require.NotEmpty(t, matchedDetectors, "expected keywords %v to be found in the input", d.Keywords())
 
 			results, err := d.FromData(context.Background(), false, []byte(test.input))
 			require.NoError(t, err)
 
-			if len(results) != len(test.want) {
-				t.Errorf("mismatch in result count: expected %d, got %d", len(test.want), len(results))
-				return
-			}
+			require.Len(t, results, len(test.want), "mismatch in result count")
 
 			actual := make(map[string]struct{}, len(results))
 			for _, r := range results {
@@ -92,9 +86,7 @@ func TestElastic_Pattern(t *testing.T) {
 				expected[v] = struct{}{}
 			}
 
-			if diff := cmp.Diff(expected, actual); diff != "" {
-				t.Errorf("%s diff: (-want +got)\n%s", test.name, diff)
-			}
+			require.Empty(t, cmp.Diff(expected, actual), "%s diff: (-want +got)", test.name)
 		})
 	}
 }
